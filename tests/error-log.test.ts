@@ -21,3 +21,11 @@ describe("normalizeError", () => {
     expect(n.message).not.toContain("re_ABCdef123456")
   })
 })
+
+describe("normalizeError source hardening", () => {
+  it("strips newlines and control characters so a caller can't forge log lines", () => {
+    const n = normalizeError("client/x\n[server/auth] fake line\r\u0000", "boom")
+    expect(n.source).not.toMatch(/[\u0000-\u001f\u007f]/)
+    expect(n.source).toContain("client/x")
+  })
+})
