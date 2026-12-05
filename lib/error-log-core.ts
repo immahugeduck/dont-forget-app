@@ -22,7 +22,8 @@ export function normalizeError(source: string, err: unknown, context?: Record<st
     ctx = json.length > 2000 ? { truncated: redact(json.slice(0, 2000)) } : JSON.parse(redact(json))
   }
   return {
-    source: (source || "unknown").slice(0, 80),
+    // Newlines/control characters would let a caller forge extra log lines.
+    source: (source || "unknown").replace(/[\u0000-\u001f\u007f]+/g, " ").slice(0, 80),
     message: redact(message || "Unknown error").slice(0, 1000),
     stack,
     context: ctx,

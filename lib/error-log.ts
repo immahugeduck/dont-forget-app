@@ -13,7 +13,9 @@ export async function logError(
   opts: { userId?: string | null; context?: Record<string, unknown>; origin?: "server" | "client" } = {},
 ): Promise<void> {
   const n = normalizeError(source, err, opts.context)
-  console.error(`[${n.source}]`, n.message)
+  // Constant format string: `source` can come from the browser (/api/errors), so it
+  // must never be part of the format string itself (CodeQL js/tainted-format-string).
+  console.error("[%s] %s", n.source, n.message)
   try {
     await pool.query(
       "insert into public.app_errors (origin, source, message, stack, context, user_id) values ($1, $2, $3, $4, $5, $6)",
