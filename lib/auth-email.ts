@@ -98,3 +98,18 @@ export async function sendEmail(
     return { ok: false, error: `Resend request failed: ${(err as Error).message}` }
   }
 }
+
+/** Longest valid email address (RFC 5321). */
+export const MAX_EMAIL_LENGTH = 254
+
+/**
+ * Cheap, safe email shape check.
+ * The length cap runs BEFORE the pattern so a huge request body can never be
+ * fed to the regex (the old unbounded pattern took quadratic time on long
+ * inputs: CodeQL js/polynomial-redos). Each part is also limited to characters
+ * that can't overlap, so matching stays linear.
+ */
+export function isValidEmail(value: string): boolean {
+  if (typeof value !== "string" || value.length === 0 || value.length > MAX_EMAIL_LENGTH) return false
+  return /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(value)
+}
