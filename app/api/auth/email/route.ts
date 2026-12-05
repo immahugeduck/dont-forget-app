@@ -1,13 +1,12 @@
 import { NextResponse } from "next/server"
 import { pool } from "@/lib/db"
 import { createAdminClient } from "@/lib/supabase/admin"
-import { appBaseUrl, buildAuthEmail, confirmLink, sendEmail, type AuthEmailKind } from "@/lib/auth-email"
+import { appBaseUrl, buildAuthEmail, confirmLink, isValidEmail, sendEmail, type AuthEmailKind } from "@/lib/auth-email"
 import { clientIp, createRateLimiter } from "@/lib/rate-limit"
 import { logError } from "@/lib/error-log"
 
 export const dynamic = "force-dynamic"
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const perIp = createRateLimiter({ limit: 10, windowMs: 10 * 60_000 })
 const perEmail = createRateLimiter({ limit: 3, windowMs: 10 * 60_000 })
 
@@ -38,11 +37,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 })
   }
   const action = body.action
-  const email = (body.email ?? "").trim().toLowerCase()
+  // Bound the input before any trimming/regex work.
+  const rawEmail = typeof body.email === "string" ? body.email : ""
+  const email = rawEmail.length > 1024 ? "" : rawEmail.trim().toLowerCase()
   if (!action || !["signup", "resend", "recovery"].includes(action)) {
     return NextResponse.json({ error: "Unknown action" }, { status: 400 })
   }
-  if (!EMAIL_RE.test(email) || email.length > 254) {
+  if (!isValidEmail(email)) {
     return NextResponse.json({ error: "Enter a valid email address." }, { status: 400 })
   }
   if (!perIp.take(clientIp(request)) || !perEmail.take(email)) {

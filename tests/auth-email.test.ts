@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest"
-import { buildAuthEmail, confirmLink, sendEmail, appBaseUrl, safeNext } from "@/lib/auth-email"
+import { buildAuthEmail, confirmLink, sendEmail, appBaseUrl, safeNext, isValidEmail } from "@/lib/auth-email"
 
 describe("confirmLink", () => {
   it("points at our own /auth/confirm with the token hash, type and next", () => {
@@ -65,5 +65,31 @@ describe("sendEmail", () => {
       ok: false,
       error: "RESEND_API_KEY is not set",
     })
+  })
+})
+
+describe("isValidEmail", () => {
+  it("accepts ordinary addresses", () => {
+    for (const e of ["a@b.co", "first.last+tag@sub.example.com", "x_y@my-site.org"]) {
+      expect(isValidEmail(e)).toBe(true)
+    }
+  })
+
+  it("rejects malformed addresses", () => {
+    for (const e of ["", "plain", "a@b", "@b.co", "a@.co", "a@b..co", "a b@c.de", "a@@b.co", "a@b.co ", 5 as unknown as string]) {
+      expect(isValidEmail(e)).toBe(false)
+    }
+  })
+
+  it("rejects over-long input immediately instead of running the regex on it", () => {
+    expect(isValidEmail("a@" + "a.".repeat(200))).toBe(false)
+    expect(isValidEmail("a".repeat(255))).toBe(false)
+  })
+
+  it("stays fast on hostile input (the old pattern took quadratic time: js/polynomial-redos)", () => {
+    const hostile = ["a@" + ".".repeat(1_000_000) + " ", "a@" + "a.".repeat(500_000) + " ", "@".repeat(1_000_000)]
+    const start = performance.now()
+    for (const h of hostile) expect(isValidEmail(h)).toBe(false)
+    expect(performance.now() - start).toBeLessThan(200)
   })
 })
