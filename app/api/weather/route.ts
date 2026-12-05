@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server"
+import { isNwsUrl } from "@/lib/nws-url"
 
 interface NWSPointsResponse {
   properties: {
@@ -128,6 +129,9 @@ export async function GET(request: Request) {
 
     const pointsData: NWSPointsResponse = await pointsResponse.json()
     const forecastUrl = pointsData.properties.forecast
+    if (!isNwsUrl(forecastUrl)) {
+      throw new Error("Unexpected forecast URL from weather service")
+    }
     const location = pointsData.properties.relativeLocation.properties
 
     // Step 2: Get the forecast
