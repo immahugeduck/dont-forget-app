@@ -16,11 +16,12 @@ import { useNotifications } from "@/hooks/use-notifications"
 import { useCategories } from "@/hooks/use-categories"
 import { useTags } from "@/hooks/use-tags"
 import { TagSearch } from "@/components/tag-search"
-import { Calendar, BarChart3, Sparkles, LogIn, LogOut, User, CloudSun, CalendarDays, Bell } from "lucide-react"
+import { Calendar, BarChart3, Sparkles, LogIn, LogOut, User, CloudSun, CalendarDays, Bell, Plug } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { WeatherTab } from "@/components/weather-tab"
 import { FocusedDayView } from "@/components/focused-day-view"
 import { NotificationSettings } from "@/components/notification-settings"
+import { ConnectorSettings } from "@/components/connector-settings"
 import Link from "next/link"
 
 // Default fallback category when user has none loaded yet
@@ -101,6 +102,7 @@ export function PlannerPage() {
   const [showStats, setShowStats] = useState(false)
   const [showWeather, setShowWeather] = useState(false)
   const [showNotifications, setShowNotifications] = useState(false)
+  const [showConnectors, setShowConnectors] = useState(false)
   const [focusedDate, setFocusedDate] = useState<Date | null>(null)
 
   // "Today" must roll over at midnight, including when the app is resumed
@@ -171,6 +173,8 @@ export function PlannerPage() {
     isLoading,
     status,
     weekData,
+    events,
+    removeCalendarEvent,
     noteTimes,
     setNoteTimes,
     checklists,
@@ -478,6 +482,9 @@ export function PlannerPage() {
           )}
 
           {/* Category Tabs */}
+          <div className="mb-3">
+            <Button variant="outline" size="sm" className="min-h-11 gap-2" onClick={() => setShowConnectors(true)}><Plug className="size-4" />Connect agents</Button>
+          </div>
           <CategoryTabs 
             categories={categories.map(c => ({ id: c.id, name: c.name, color: c.color, icon: c.icon }))} 
             activeCategory={activeCategory.id} 
@@ -561,6 +568,8 @@ export function PlannerPage() {
             return (
               <div key={slot.id} className={isGoals ? "md:col-span-full" : "min-w-0"}>
               <DayCard
+                calendarEvents={events.filter(event => event.date === dateKey)}
+                onRemoveEvent={user ? removeCalendarEvent : undefined}
                 noteKey={`${dateKey}-${activeCategory.name.toLowerCase()}`}
                 noteTime={noteTimes[`${dateKey}-${activeCategory.name.toLowerCase()}`]}
                 onNoteTime={user ? (key, at) => setNoteTimes(times => ({ ...times, [key]: at })) : undefined}
@@ -623,6 +632,8 @@ export function PlannerPage() {
         onSelectDate={handleJumpToDate}
       />
 
+      <ConnectorSettings open={showConnectors} onOpenChange={setShowConnectors} signedIn={!!user} />
+
       {/* Focused Day View */}
       {focusedDate && (() => {
         // Use date-based key for all content, not slot-based
@@ -633,6 +644,8 @@ export function PlannerPage() {
 
         return (
           <FocusedDayView
+            calendarEvents={events.filter(event => event.date === dateKey)}
+            onRemoveEvent={user ? removeCalendarEvent : undefined}
             date={focusedDate}
             content={focusedContent}
             onUpdate={(val) => saveTask(dateKey, val, focusedDate)}

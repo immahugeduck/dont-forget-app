@@ -6,8 +6,12 @@ import { useRef, useEffect, useState } from "react"
 import { DayChecklist, ChecklistItem, TaskReminder } from "./day-checklist"
 import { WeatherIcons, WeatherData } from "./weather-display"
 import { UserTag } from "@/hooks/use-tags"
+import { CalendarEvents } from "@/components/calendar-events"
+import type { CalendarEvent } from "@/lib/calendar"
 
 interface FocusedDayViewProps {
+  calendarEvents?: CalendarEvent[]
+  onRemoveEvent?: (id: string) => Promise<void>
   date: Date
   content: string
   onUpdate: (value: string) => void
@@ -39,6 +43,7 @@ const DAYS_OF_WEEK = [
 ]
 
 export function FocusedDayView({
+  calendarEvents = [], onRemoveEvent,
   date,
   content,
   onUpdate,
@@ -200,6 +205,7 @@ export function FocusedDayView({
 
             {/* Notes section */}
             <div className="p-4">
+              {onRemoveEvent && <CalendarEvents events={calendarEvents} onRemove={onRemoveEvent} />}
               <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2 block">
                 Notes & Plans
               </label>

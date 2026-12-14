@@ -8,7 +8,13 @@ This repository is linked to a [v0](https://v0.app) project. You can continue de
 
 [Continue working on v0 →](https://v0.app/chat/projects/prj_QQGGnDrDaHmBj7poMGQciDRTcOQp)
 
-## Getting Started
+## Agent connectors
+
+Agents can add events through MCP, Custom GPT Actions, or an HTTP API. See
+[setup and deployment instructions](docs/agent-connectors.md). Apply
+`scripts/015_agent_connectors.sql` before using **Connect agents** in the planner.
+
+## Local development
 
 First, run the development server:
 
