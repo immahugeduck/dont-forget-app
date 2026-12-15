@@ -6,6 +6,7 @@ import { authClient } from "@/lib/auth-client"
 import { ChecklistItem, TaskReminder } from "@/components/day-checklist"
 import { notifyDataChanged } from "@/lib/native-reminders"
 import { flushQueue, pendingCount, sendOrQueue, QUEUE_FLUSHED_EVENT } from "@/lib/offline-queue"
+import type { CalendarEvent } from "@/lib/calendar"
 
 /** This device's IANA time zone, e.g. "America/Indiana/Indianapolis". */
 function deviceTimeZone(): string | undefined {
@@ -30,17 +31,7 @@ export interface Task {
   updated_at: string
 }
 
-export interface PlannerEvent {
-  id: string
-  user_id: string
-  title: string
-  description: string | null
-  start_time: string
-  end_time: string | null
-  category: string
-  created_at: string
-  updated_at: string
-}
+export type PlannerEvent = CalendarEvent
 
 export interface Note {
   id: string
@@ -186,6 +177,7 @@ export function usePlannerData(weekStartDate: Date, category: string) {
 
     if (!user) {
       // Non-authenticated users: use localStorage
+      setEvents([])
       setWeekData(readDayNotes(localStorage.getItem(`last-one-week-${weekKey}-${category}`)))
       setChecklists(readChecklists(localStorage.getItem(`last-one-checklists-${weekKey}-${category}`)))
       setIsLoading(false)
@@ -528,6 +520,15 @@ export function usePlannerData(weekStartDate: Date, category: string) {
     [user],
   )
 
+  // Calendar events are shared across categories; only the signed-in owner can remove them.
+  const removeCalendarEvent = useCallback(async (id: string) => {
+    const response = await fetch("/api/calendar/events", {
+      method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }),
+    })
+    if (!response.ok) throw new Error("Could not remove calendar event")
+    setEvents(current => current.filter(event => event.id !== id))
+  }, [])
+
   // Sign out
   const signOut = useCallback(async () => {
     await authClient.signOut()
@@ -535,6 +536,7 @@ export function usePlannerData(weekStartDate: Date, category: string) {
     setWeekData({})
     setChecklists({})
     setReminders({})
+    setEvents([])
   }, [])
 
   retry.current = { saveTask, saveGoals, clearWeek, saveChecklist, saveDueTime, saveReminder, removeReminder }
@@ -547,6 +549,7 @@ export function usePlannerData(weekStartDate: Date, category: string) {
     noteTimes,
     setNoteTimes,
     events,
+    removeCalendarEvent,
     checklists,
     reminders,
     saveTask,
