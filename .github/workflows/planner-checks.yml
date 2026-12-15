@@ -20,3 +20,6 @@ jobs:
       - run: npm test
       - run: npx tsc --noEmit --incremental false
       - run: npm run build
+      - run: npm install --no-save --package-lock=false playwright
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/inline-reminders.browser.cjs

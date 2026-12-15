@@ -77,6 +77,7 @@ export function FocusedDayView({
   // Handle keyboard navigation
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return
       if (e.key === "Escape") {
         onClose()
       } else if ((e.target as HTMLElement)?.matches("input, textarea, [contenteditable=true]")) {
@@ -105,7 +106,7 @@ export function FocusedDayView({
   const totalCount = checklist.length
 
   return (
-    <div className="fixed inset-0 z-50 bg-background/95 backdrop-blur-sm">
+    <div role="dialog" aria-label="Focused day" aria-modal="true" className="fixed inset-0 z-50 bg-background/95 backdrop-blur-sm">
       <div className="h-full flex flex-col max-w-lg mx-auto">
         {/* Header */}
         <header className="flex items-center justify-between px-4 py-4 border-b border-border bg-background/80 backdrop-blur-xl">
