@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { checklists, taskReminders, notes } from "@/lib/db/schema"
 import { getUserId } from "@/lib/auth-helpers"
-import { and, eq, gte, lte, or, sql } from "drizzle-orm"
+import { and, asc, eq, gte, isNotNull, lte, sql } from "drizzle-orm"
 
 export const dynamic = "force-dynamic"
 
@@ -70,9 +70,17 @@ export async function GET(request: Request) {
   const byId = new Map<string, (typeof rows)[number]>()
   for (const r of [...rows, ...extra]) byId.set(r.id, r)
 
-  const journal = await db.select().from(notes).where(and(eq(notes.userId, userId), or(
-    gte(notes.reminderAt, now), sql`${notes.lineReminders} <> '[]'::jsonb`,
-  ))).limit(500)
+  // Filter and prioritize in SQL, before limiting rows. Delivered history must
+  // never crowd a pending alert out of the phone's local schedule.
+  const nextJournalAt = sql<Date | null>`least(
+    case when ${notes.reminderAt} > ${now.toISOString()}::timestamptz then ${notes.reminderAt} end,
+    (select min((r->>'at')::timestamptz)
+      from jsonb_array_elements(${notes.lineReminders}) as r
+      where r->>'sent' = 'false' and (r->>'at')::timestamptz > ${now.toISOString()}::timestamptz)
+  )`
+  const journal = await db.select().from(notes)
+    .where(and(eq(notes.userId, userId), isNotNull(nextJournalAt)))
+    .orderBy(asc(nextJournalAt), asc(notes.id)).limit(500)
   const journalItems = journal.flatMap(note => {
     const day = note.date.slice(0, 10)
     const category = note.date.slice(11)
@@ -85,7 +93,7 @@ export async function GET(request: Request) {
       dueTime: null, reminderAt: note.reminderAt.toISOString(),
     })
     return lines
-  }).slice(0, 500)
+  }).sort((a, b) => Date.parse(a.reminderAt) - Date.parse(b.reminderAt) || a.id.localeCompare(b.id)).slice(0, 500)
 
   return NextResponse.json({
     serverTime,

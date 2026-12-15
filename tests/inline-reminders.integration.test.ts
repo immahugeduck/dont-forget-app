@@ -69,6 +69,35 @@ describe("inline reminder persistence and delivery", () => {
     owner.id = null
     expect((await saveNote(request({ key: "2030-01-08-personal", content: "No" }))).status).toBe(401)
   })
+  it("does not let delivered history crowd future reminders out of the native schedule", async () => {
+    await db.insert(schema.notes).values(Array.from({ length: 501 }, (_, i) => ({
+      userId: userA, date: `2029-01-01-archive-${i}`, content: "Delivered history",
+      lineReminders: [{ key: `old-${i}`, line: 0, text: "Old", dueTime: "09:00", at: "2029-01-01T09:00:00.000Z", sent: true }],
+    })))
+    await note("Upcoming @3pm")
+    const response = await schedule(new Request("https://example.test/api/notifications/schedule?from=2030-01-08&to=2030-01-22"))
+    expect((await response.json()).items.map((item: { text: string }) => item.text)).toEqual(["Upcoming"])
+  })
+  it("selects the earliest pending notes and sorts all their alerts before capping", async () => {
+    const line = (key: string, at: string) => ({ key, line: 0, text: key, dueTime: "09:00", at, sent: false })
+    await db.insert(schema.notes).values([
+      { userId: userA, date: "2030-01-08-heavy", content: "Many times", lineReminders: [
+        line("early", "2030-01-08T09:00:00.000Z"),
+        ...Array.from({ length: 99 }, (_, i) => line(`later-${i}`, "2030-01-20T09:00:00.000Z")),
+      ] },
+      ...Array.from({ length: 501 }, (_, i) => ({
+        userId: userA, date: `2030-01-09-other-${i}`, content: "Upcoming",
+        lineReminders: [line(`upcoming-${i}`, new Date(Date.parse("2030-01-09T09:00:00Z") + i * 60_000).toISOString())],
+      })),
+      { userId: userA, date: "2030-01-08-first", content: "Most urgent", lineReminders: [line("first", "2030-01-08T08:30:00.000Z")] },
+    ])
+    const response = await schedule(new Request("https://example.test/api/notifications/schedule?from=2030-01-08&to=2030-01-22"))
+    const items = (await response.json()).items
+    expect(items).toHaveLength(500)
+    expect(items[0].text).toBe("first")
+    expect(items[1].text).toBe("early")
+    expect(items.every((item: { reminderAt: string }) => item.reminderAt < "2030-01-10")).toBe(true)
+  })
   it("clears cancelled lines and preserves a legacy alert until inline reminders replace it", async () => {
     await note("Existing note")
     await db.update(schema.notes).set({ reminderAt: new Date("2030-01-08T14:00:00Z") })
@@ -126,5 +155,14 @@ describe("inline reminder persistence and delivery", () => {
     await db.update(schema.taskReminders).set({ source: "manual" }).where(eq(schema.taskReminders.checklistId, id))
     expect((await (await save("17:00")).json()).reminders[0].source).toBe("due")
     expect((await (await save(null)).json()).reminders).toEqual([])
+  })
+  it("preserves a manual reminder on another day when a task name is edited", async () => {
+    const id = randomUUID()
+    await db.insert(schema.checklists).values({ id, userId: userA, date: "2030-01-08", slotId: "2030-01-08", category: "personal", text: "Original task" })
+    await db.insert(schema.taskReminders).values({ userId: userA, checklistId: id, reminderDatetime: new Date("2030-01-09T17:00:00Z"), source: "manual" })
+    const response = await saveChecklist(request({ date: "2030-01-08", category: "personal", tz: "UTC",
+      items: [{ id, text: "Renamed task", completed: false, order: 0, due_time: null }] }))
+    expect(response.status).toBe(200)
+    expect((await response.json()).reminders[0]).toMatchObject({ source: "manual", reminder_datetime: "2030-01-09T17:00:00.000Z" })
   })
 })

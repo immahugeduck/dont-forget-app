@@ -91,10 +91,15 @@ function TaskRow({ item, reminder, date, tags, save, toggle, remove, removeRemin
     if (draft === original.current) { setEditing(false); return true }
     const parsed = parseTaskTime(draft)
     if (invalidShortcut(draft) || parsed && !parsed.text) { setError("Use a task name and a time like @3pm."); return false }
-    if (parsed && !futureTime(parsed.dueTime, date)) { setError("Choose a future time on this planner day."); return false }
+    const previousTime = item.due_time?.slice(0, 5) ?? legacyTime
+    const changesTime = (parsed?.dueTime ?? null) !== previousTime
+    if (parsed && changesTime && !futureTime(parsed.dueTime, date)) { setError("Choose a future time on this planner day."); return false }
     if (!draft.trim()) { setError("Enter a task name, or delete the task."); return false }
     if (!parsed && hasReminder) removeReminder?.(item.id)
-    save({ ...item, text: parsed?.text ?? draft.trim(), due_time: parsed?.dueTime ?? null })
+    // A manual alert may be on another day. Its unchanged clock time is only
+    // an editing hint; renaming the task must not turn it into a due-time alert.
+    const keepManualDate = !item.due_time && legacyTime && parsed?.dueTime === legacyTime
+    save({ ...item, text: parsed?.text ?? draft.trim(), due_time: keepManualDate ? null : parsed?.dueTime ?? null })
     setEditing(false)
     setError("")
     return true

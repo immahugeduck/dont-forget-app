@@ -8,12 +8,16 @@ import { WeatherIcons, WeatherData } from "./weather-display"
 import { UserTag } from "@/hooks/use-tags"
 import { NoteEditor } from "./note-editor"
 import type { NoteLineReminder } from "@/lib/note-reminders"
+import { CalendarEvents } from "@/components/calendar-events"
+import type { CalendarEvent } from "@/lib/calendar"
 
 interface FocusedDayViewProps {
   noteKey: string
   noteReminders?: NoteLineReminder[]
   noteTime?: string | null
   canScheduleReminders?: boolean
+  calendarEvents?: CalendarEvent[]
+  onRemoveEvent?: (id: string) => Promise<void>
   date: Date
   content: string
   onUpdate: (value: string) => void
@@ -46,6 +50,7 @@ const DAYS_OF_WEEK = [
 
 export function FocusedDayView({
   noteKey, noteReminders, noteTime, canScheduleReminders = false,
+  calendarEvents = [], onRemoveEvent,
   date,
   content,
   onUpdate,
@@ -188,6 +193,7 @@ export function FocusedDayView({
 
             {/* Notes section */}
             <div className="p-4">
+              {onRemoveEvent && <CalendarEvents events={calendarEvents} onRemove={onRemoveEvent} />}
               <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2 block">
                 Notes & Plans
               </label>

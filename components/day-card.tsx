@@ -6,6 +6,8 @@ import { DayChecklist, ChecklistItem, TaskReminder } from "./day-checklist"
 import { WeatherIcons, WeatherData } from "./weather-display"
 import { UserTag } from "@/hooks/use-tags"
 import { Button } from "@/components/ui/button"
+import { CalendarEvents } from "@/components/calendar-events"
+import type { CalendarEvent } from "@/lib/calendar"
 import {
   Tooltip,
   TooltipContent,
@@ -17,6 +19,8 @@ import { NoteEditor } from "./note-editor"
 import type { NoteLineReminder } from "@/lib/note-reminders"
 
 interface DayCardProps {
+  calendarEvents?: CalendarEvent[]
+  onRemoveEvent?: (id: string) => Promise<void>
   noteKey: string
   noteTime?: string | null
   noteReminders?: NoteLineReminder[]
@@ -48,6 +52,7 @@ const MONTHS = [
 ]
 
 export function DayCard({
+  calendarEvents = [], onRemoveEvent,
   noteKey, noteTime, noteReminders, canScheduleReminders = false,
   slot,
   date,
@@ -186,6 +191,7 @@ export function DayCard({
 
         {/* Content */}
         <div className="p-4">
+          {!isGoals && onRemoveEvent && <CalendarEvents events={calendarEvents} onRemove={onRemoveEvent} />}
           {isGoals ? <>
           <textarea
             ref={textareaRef}
