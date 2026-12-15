@@ -7,7 +7,9 @@ import {
   uuid,
   date,
   time,
+  jsonb,
 } from "drizzle-orm/pg-core"
+import type { NoteLineReminder } from "@/lib/note-reminders"
 
 // --- App tables ------------------------------------------------------------
 // Every table carries a plain `userId` (mapped to the existing `user_id`
@@ -49,6 +51,7 @@ export const notes = pgTable("notes", {
   date: text("date").notNull(),
   content: text("content").notNull(),
   reminderAt: timestamp("reminder_at", { withTimezone: true }),
+  lineReminders: jsonb("line_reminders").$type<NoteLineReminder[]>().notNull().default([]),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
 })

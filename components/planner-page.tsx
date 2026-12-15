@@ -155,10 +155,18 @@ export function PlannerPage() {
     const url = new URL(window.location.href)
     const name = url.searchParams.get('journalCategory')
     const category = name && categories.find(c => c.name.toLowerCase() === name)
-    if (!category) return
-    setCategoryId(category.id)
-    url.searchParams.delete('journalCategory')
-    window.history.replaceState(window.history.state, '', url)
+    if (category) {
+      setCategoryId(category.id)
+      url.searchParams.delete('journalCategory')
+      window.history.replaceState(window.history.state, '', url)
+    }
+    const onOpen = () => {
+      const name = new URLSearchParams(window.location.search).get("journalCategory")
+      const selected = categories.find(c => c.name.toLowerCase() === name)
+      if (selected) setCategoryId(selected.id)
+    }
+    window.addEventListener(OPEN_DATE_EVENT, onOpen)
+    return () => window.removeEventListener(OPEN_DATE_EVENT, onOpen)
   }, [categories])
 
   // Set default category when categories load
@@ -172,7 +180,7 @@ export function PlannerPage() {
     status,
     weekData,
     noteTimes,
-    setNoteTimes,
+    noteReminders,
     checklists,
     reminders,
     saveTask,
@@ -563,7 +571,8 @@ export function PlannerPage() {
               <DayCard
                 noteKey={`${dateKey}-${activeCategory.name.toLowerCase()}`}
                 noteTime={noteTimes[`${dateKey}-${activeCategory.name.toLowerCase()}`]}
-                onNoteTime={user ? (key, at) => setNoteTimes(times => ({ ...times, [key]: at })) : undefined}
+                noteReminders={noteReminders[`${dateKey}-${activeCategory.name.toLowerCase()}`]}
+                canScheduleReminders={!!user}
                 slot={slot}
                 date={slotDate}
                 content={content}
@@ -633,6 +642,10 @@ export function PlannerPage() {
 
         return (
           <FocusedDayView
+            noteKey={`${dateKey}-${activeCategory.name.toLowerCase()}`}
+            noteReminders={noteReminders[`${dateKey}-${activeCategory.name.toLowerCase()}`]}
+            noteTime={noteTimes[`${dateKey}-${activeCategory.name.toLowerCase()}`]}
+            canScheduleReminders={!!user}
             date={focusedDate}
             content={focusedContent}
             onUpdate={(val) => saveTask(dateKey, val, focusedDate)}

@@ -9,6 +9,7 @@ import { logError } from "@/lib/error-log"
 import { getWebPush } from "@/lib/webpush"
 import { checkTickAuth } from "@/lib/tick-auth"
 import { loadTickSecret } from "@/lib/tick-secret"
+import { deliverInlineNoteReminders } from "@/lib/send-note-reminders"
 
 export const dynamic = "force-dynamic"
 export const maxDuration = 60
@@ -177,7 +178,7 @@ export async function GET(request: Request) {
   }
 
   let journalSent = 0
-  const dueNotes = await db.select({ id: notes.id, key: notes.date, userId: notes.userId, at: notes.reminderAt })
+  const dueNotes = await db.select({ id: notes.id, key: notes.date, userId: notes.userId, at: notes.reminderAt, changedAt: notes.updatedAt })
     .from(notes).where(lte(notes.reminderAt, now)).orderBy(notes.reminderAt).limit(100)
   for (const note of dueNotes) {
     if (!note.at) continue
@@ -188,22 +189,38 @@ export async function GET(request: Request) {
     const claimed = await db.update(notes).set({ reminderAt: lease })
       .where(and(owner, eq(notes.reminderAt, note.at))).returning({ id: notes.id })
     if (!claimed.length) continue
-    const [subs, devices] = await Promise.all([
+    const [subs, allDevices] = await Promise.all([
       webPushReady ? db.select().from(pushSubscriptions).where(and(eq(pushSubscriptions.userId, note.userId), eq(pushSubscriptions.enabled, true))) : [],
-      fcmReady ? db.select({token: deviceTokens.token}).from(deviceTokens).where(and(eq(deviceTokens.userId, note.userId), eq(deviceTokens.enabled, true))) : [],
+      fcmReady ? db.select().from(deviceTokens).where(and(eq(deviceTokens.userId, note.userId), eq(deviceTokens.enabled, true))) : [],
     ])
+    const devices = allDevices.filter(d => !phoneHasLocalAlarm(d, { changedAt: note.changedAt, reminderAt: new Date(note.at!) }))
+    const covered = devices.length < allDevices.length
     const day = note.key.slice(0, 10)
     const alert = {title: 'Journal reminder', body: `Revisit your note for ${formatTaskDate(day)}.`, url: `/?date=${encodeURIComponent(day)}&journalCategory=${encodeURIComponent(note.key.slice(11))}`, tag: `journal-${note.id}`}
     const [web, native] = await Promise.all([
       Promise.all(subs.map(sub => sendToSub(sub, JSON.stringify(alert), TASK_PUSH_OPTIONS))),
       sendToDeviceTokens(devices.map(d => d.token), alert),
     ])
-    const delivered = native > 0 || web.some(Boolean)
+    const delivered = covered || native > 0 || web.some(Boolean)
     if (delivered) journalSent++
-    if (delivered || (!subs.length && !devices.length)) {
+    if (delivered || (!subs.length && !allDevices.length)) {
       await db.update(notes).set({reminderAt: null}).where(and(owner, eq(notes.reminderAt, lease)))
     }
   }
+
+  journalSent += await deliverInlineNoteReminders(now, async (userId, alert, changedAt, at) => {
+    const [subs, allDevices] = await Promise.all([
+      webPushReady ? db.select().from(pushSubscriptions).where(and(eq(pushSubscriptions.userId, userId), eq(pushSubscriptions.enabled, true))) : [],
+      fcmReady ? db.select().from(deviceTokens).where(and(eq(deviceTokens.userId, userId), eq(deviceTokens.enabled, true))) : [],
+    ])
+    const devices = allDevices.filter(d => !phoneHasLocalAlarm(d, { changedAt, reminderAt: at }))
+    const covered = devices.length < allDevices.length
+    const [web, native] = await Promise.all([
+      Promise.all(subs.map(sub => sendToSub(sub, JSON.stringify(alert), TASK_PUSH_OPTIONS))),
+      sendToDeviceTokens(devices.map(d => d.token), alert),
+    ])
+    return { delivered: covered || native > 0 || web.some(Boolean), terminal: !subs.length && !allDevices.length }
+  })
 
   // --- Task reminders due now ---
   let taskRemindersSent = 0

@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
-import { checklists, taskReminders } from "@/lib/db/schema"
+import { checklists, taskReminders, notes } from "@/lib/db/schema"
 import { getUserId } from "@/lib/auth-helpers"
-import { and, eq, gte, lte } from "drizzle-orm"
+import { and, eq, gte, lte, or, sql } from "drizzle-orm"
 
 export const dynamic = "force-dynamic"
 
@@ -70,15 +70,32 @@ export async function GET(request: Request) {
   const byId = new Map<string, (typeof rows)[number]>()
   for (const r of [...rows, ...extra]) byId.set(r.id, r)
 
+  const journal = await db.select().from(notes).where(and(eq(notes.userId, userId), or(
+    gte(notes.reminderAt, now), sql`${notes.lineReminders} <> '[]'::jsonb`,
+  ))).limit(500)
+  const journalItems = journal.flatMap(note => {
+    const day = note.date.slice(0, 10)
+    const category = note.date.slice(11)
+    const lines = note.lineReminders.filter(r => !r.sent && new Date(r.at) > now).map(r => ({
+      id: `journal:${note.id}:${r.key}`, kind: "journal", text: r.text, date: day, category,
+      dueTime: null, reminderAt: r.at,
+    }))
+    if (note.reminderAt && note.reminderAt > now) lines.push({
+      id: `journal:${note.id}:legacy`, kind: "journal", text: "Revisit your journal note", date: day, category,
+      dueTime: null, reminderAt: note.reminderAt.toISOString(),
+    })
+    return lines
+  }).slice(0, 500)
+
   return NextResponse.json({
     serverTime,
-    items: [...byId.values()].map((r) => ({
+    items: [...[...byId.values()].map((r) => ({
       id: r.id,
       text: r.text,
       date: r.date,
       category: r.category,
       dueTime: r.dueTime ? String(r.dueTime).slice(0, 5) : null,
       reminderAt: r.reminderAt ? new Date(r.reminderAt).toISOString() : null,
-    })),
+    })), ...journalItems],
   })
 }

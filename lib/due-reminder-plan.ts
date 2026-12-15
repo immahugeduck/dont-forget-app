@@ -10,8 +10,9 @@ export type DuePlan = { action: "upsert"; at: Date } | { action: "delete" } | { 
 export function planDueReminder(
   existing: { source: string | null; sent: boolean | null } | null,
   dueAt: Date | null,
+  replaceManual = false,
 ): DuePlan {
-  const isAuto = existing?.source === "due"
+  const isAuto = existing?.source === "due" || replaceManual
   if (!dueAt) return existing && isAuto ? { action: "delete" } : { action: "keep" }
   if (!existing || isAuto || existing.sent) return { action: "upsert", at: dueAt }
   return { action: "keep" }

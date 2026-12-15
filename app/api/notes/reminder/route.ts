@@ -19,8 +19,8 @@ export async function PATCH(request: Request) {
     const scope = and(eq(notes.userId, userId), eq(notes.date, key))
     const [note] = await tx.select({id: notes.id, content: notes.content}).from(notes).where(scope).orderBy(asc(notes.id)).limit(1)
     if (!note || (time && !note.content.trim())) return false
-    await tx.update(notes).set({reminderAt: null}).where(scope)
-    if (time) await tx.update(notes).set({reminderAt: time}).where(and(scope, eq(notes.id, note.id)))
+    await tx.update(notes).set({reminderAt: null, lineReminders: []}).where(scope)
+    if (time) await tx.update(notes).set({reminderAt: time, updatedAt: new Date()}).where(and(scope, eq(notes.id, note.id)))
     return true
   })
   return saved ? Response.json({at}) : Response.json({error: 'Save some journal text first, then try again.'}, {status: 409})

@@ -31,6 +31,7 @@ export async function syncDueReminder(opts: {
   dueTime: string | null
   tz: string | null
   now?: Date
+  replaceManual?: boolean
 }): Promise<ReminderRow | null> {
   const { userId, checklistId, day, dueTime, tz } = opts
   const [existing] = await db
@@ -40,7 +41,7 @@ export async function syncDueReminder(opts: {
     .limit(1)
   // Without a time zone we can't know the instant; leave things as they are.
   if (!tz) return existing ?? null
-  const plan = planDueReminder(existing ?? null, dueReminderAt(day, dueTime, tz, opts.now))
+  const plan = planDueReminder(existing ?? null, dueReminderAt(day, dueTime, tz, opts.now), opts.replaceManual)
   if (plan.action === "keep") return existing ?? null
   if (plan.action === "delete") {
     await db.delete(taskReminders).where(eq(taskReminders.id, existing!.id))

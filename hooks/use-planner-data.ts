@@ -5,6 +5,7 @@ import { reportFailure } from "@/lib/notify"
 import { authClient } from "@/lib/auth-client"
 import { ChecklistItem, TaskReminder } from "@/components/day-checklist"
 import { notifyDataChanged } from "@/lib/native-reminders"
+import type { NoteLineReminder } from "@/lib/note-reminders"
 import { flushQueue, pendingCount, sendOrQueue, QUEUE_FLUSHED_EVENT } from "@/lib/offline-queue"
 
 /** This device's IANA time zone, e.g. "America/Indiana/Indianapolis". */
@@ -135,6 +136,7 @@ export function usePlannerData(weekStartDate: Date, category: string) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const retry = useRef<Record<string, (...args: any[]) => unknown>>({})
   const [noteTimes, setNoteTimes] = useState<Record<string, string | null>>({})
+  const [noteReminders, setNoteReminders] = useState<Record<string, NoteLineReminder[]>>({})
   const [weekData, setWeekData] = useState<Record<string, string>>({})
   const [events, setEvents] = useState<PlannerEvent[]>([])
   const [checklists, setChecklists] = useState<Record<string, ChecklistItem[]>>({})
@@ -186,6 +188,8 @@ export function usePlannerData(weekStartDate: Date, category: string) {
 
     if (!user) {
       // Non-authenticated users: use localStorage
+      setNoteReminders({})
+      setNoteTimes({})
       setWeekData(readDayNotes(localStorage.getItem(`last-one-week-${weekKey}-${category}`)))
       setChecklists(readChecklists(localStorage.getItem(`last-one-checklists-${weekKey}-${category}`)))
       setIsLoading(false)
@@ -200,7 +204,7 @@ export function usePlannerData(weekStartDate: Date, category: string) {
       if (reloadToken === 0) setIsLoading(true)
       try {
         let payload: {
-          notes: { date: string; content: string; reminderAt?: string }[]
+          notes: { date: string; content: string; reminderAt?: string; lineReminders?: NoteLineReminder[] }[]
           events: PlannerEvent[]
           checklists: ChecklistRow[]
           reminders: TaskReminder[]
@@ -261,6 +265,7 @@ export function usePlannerData(weekStartDate: Date, category: string) {
         setReminders(remindersMap)
 
         setNoteTimes(Object.fromEntries(notes.filter(n => n.reminderAt).map(n => [n.date, n.reminderAt!])))
+        setNoteReminders(Object.fromEntries(notes.map(n => [n.date, n.lineReminders ?? []])))
         setWeekData(data)
         setStatus(fromCache || pendingCount() > 0 ? "offline" : "saved")
       } catch (error) {
@@ -308,6 +313,7 @@ export function usePlannerData(weekStartDate: Date, category: string) {
         const res = await sendOrQueue(`note:${categoryDateKey}`, "/api/notes", "POST", {
           key: categoryDateKey,
           content,
+          tz: deviceTimeZone(),
         })
         if (!res) {
           setStatus(navigator.onLine ? "error" : "offline")
@@ -315,6 +321,10 @@ export function usePlannerData(weekStartDate: Date, category: string) {
           return
         }
         if (!res.ok) throw res
+        const saved = await res.json() as { lineReminders?: NoteLineReminder[]; reminderAt?: string | null }
+        setNoteReminders(current => ({ ...current, [categoryDateKey]: saved.lineReminders ?? [] }))
+        setNoteTimes(current => ({ ...current, [categoryDateKey]: saved.reminderAt ?? null }))
+        notifyDataChanged()
         setStatus("saved")
       } catch (error) {
         setStatus("error")
@@ -431,6 +441,13 @@ export function usePlannerData(weekStartDate: Date, category: string) {
           return
         }
         if (!res.ok) throw res
+        const payload = await res.json() as { reminders?: TaskReminder[] }
+        if (payload.reminders) setReminders(current => {
+          const next = { ...current }
+          for (const item of items) delete next[item.id]
+          for (const reminder of payload.reminders!) next[reminder.checklist_id] = reminder
+          return next
+        })
         setStatus("saved")
         notifyDataChanged()
       } catch (error) {
@@ -535,6 +552,8 @@ export function usePlannerData(weekStartDate: Date, category: string) {
     setWeekData({})
     setChecklists({})
     setReminders({})
+    setNoteReminders({})
+    setNoteTimes({})
   }, [])
 
   retry.current = { saveTask, saveGoals, clearWeek, saveChecklist, saveDueTime, saveReminder, removeReminder }
@@ -545,7 +564,7 @@ export function usePlannerData(weekStartDate: Date, category: string) {
     status,
     weekData,
     noteTimes,
-    setNoteTimes,
+    noteReminders,
     events,
     checklists,
     reminders,
