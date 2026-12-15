@@ -1,4 +1,5 @@
 import "server-only"
+import { createHash } from "node:crypto"
 import { and, eq, sql } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { notes } from "@/lib/db/schema"
@@ -35,7 +36,7 @@ export async function deliverInlineNoteReminders(now: Date, send: Delivery) {
       const alert = {
         title: "Journal reminder", body: claim.reminder.text,
         url: `/?date=${encodeURIComponent(day)}&journalCategory=${encodeURIComponent(note.date.slice(11))}`,
-        tag: `journal-${note.id}-${candidate.line}`, dueAt: candidate.at,
+        tag: `journal-${note.id}-${createHash("sha256").update(candidate.key).digest("hex").slice(0, 16)}`, dueAt: candidate.at,
       }
       let result: Awaited<ReturnType<Delivery>>
       try { result = await send(note.userId, alert, claim.changedAt, new Date(candidate.at)) }

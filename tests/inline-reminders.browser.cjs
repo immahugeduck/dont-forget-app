@@ -68,7 +68,10 @@ async function main() {
     await day.getByRole("button", { name: "Add Task", exact: true }).click()
     const task = day.getByRole("textbox", { name: "New task", exact: true })
     await task.fill("YMCA with Bree @3:18pm")
-    await task.press("Enter")
+    await Promise.all([
+      page.waitForResponse(response => response.url().includes("/api/checklists") && response.request().method() === "POST" && response.request().postDataJSON().items.some(item => item.due_time === "15:18")),
+      task.press("Enter"),
+    ])
     await day.getByRole("textbox", { name: "Edit task: YMCA with Bree", exact: true }).waitFor()
     await day.getByRole("img", { name: /Reminder scheduled:/ }).last().waitFor()
     assert.equal(checklistBody.items[0].due_time, "15:18")
@@ -82,12 +85,17 @@ async function main() {
     console.log("IMAGE_START_" + width + "\n" + image.toString("base64").match(/.{1,1000}/g).join("\n") + "\nIMAGE_END_" + width)
     const edit = day.getByRole("textbox", { name: "Edit task: YMCA with Bree", exact: true })
     await edit.fill("YMCA with Bree @17:00")
-    await edit.press("Enter")
-    await page.waitForFunction(() => document.querySelector('textarea[aria-label="Edit task: YMCA with Bree"]').value === "YMCA with Bree")
+    await Promise.all([
+      page.waitForResponse(response => response.url().includes("/api/checklists") && response.request().method() === "POST" && response.request().postDataJSON().items.some(item => item.due_time === "17:00")),
+      edit.press("Enter"),
+    ])
+    await page.waitForFunction(() => document.querySelector('textarea[aria-label="Edit task: YMCA with Bree"]')?.value === "YMCA with Bree")
     assert.equal(checklistBody.items[0].due_time, "17:00")
     await edit.fill("YMCA with Bree")
-    await edit.press("Enter")
-    await page.waitForResponse(response => response.url().includes("/api/checklists") && response.request().postDataJSON().items[0].due_time === null)
+    await Promise.all([
+      page.waitForResponse(response => response.url().includes("/api/checklists") && response.request().method() === "POST" && response.request().postDataJSON().items[0].due_time === null),
+      edit.press("Enter"),
+    ])
     assert.equal(checklistBody.items[0].due_time, null)
     await notes.fill("Call Maya\nPack the gym bag\nTake medicine @4pm")
     await notes.blur()
