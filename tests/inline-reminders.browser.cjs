@@ -89,6 +89,7 @@ async function main() {
       page.waitForResponse(response => response.url().includes("/api/checklists") && response.request().method() === "POST" && response.request().postDataJSON().items.some(item => item.due_time === "17:00")),
       edit.press("Enter"),
     ])
+    console.log("POST_EDIT_STATE", JSON.stringify({ items: checklistBody.items, areas: await page.locator("textarea").evaluateAll(elements => elements.map(element => ({ label: element.getAttribute("aria-label"), value: element.value }))) }))
     await page.waitForFunction(() => document.querySelector('textarea[aria-label="Edit task: YMCA with Bree"]')?.value === "YMCA with Bree")
     assert.equal(checklistBody.items[0].due_time, "17:00")
     await edit.fill("YMCA with Bree")

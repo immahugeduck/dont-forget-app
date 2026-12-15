@@ -265,7 +265,7 @@ export function usePlannerData(weekStartDate: Date, category: string) {
         setReminders(remindersMap)
 
         setNoteTimes(Object.fromEntries(notes.filter(n => n.reminderAt).map(n => [n.date, n.reminderAt!])))
-        setNoteReminders(Object.fromEntries(notes.map(n => [n.date, n.lineReminders ?? []])))
+        setNoteReminders(Object.fromEntries(notes.filter(n => n.lineReminders?.length).map(n => [n.date, n.lineReminders!])))
         setWeekData(data)
         setStatus(fromCache || pendingCount() > 0 ? "offline" : "saved")
       } catch (error) {
@@ -384,6 +384,8 @@ export function usePlannerData(weekStartDate: Date, category: string) {
       localStorage.removeItem(storageKey)
       localStorage.removeItem(checklistKey)
       setWeekData({})
+      setNoteTimes({})
+      setNoteReminders({})
       setChecklists({})
       return
     }
@@ -397,6 +399,8 @@ export function usePlannerData(weekStartDate: Date, category: string) {
       if (!res.ok) throw res
 
       setWeekData({})
+      setNoteTimes({})
+      setNoteReminders({})
       setChecklists({})
       setStatus("saved")
       notifyDataChanged()
