@@ -27,6 +27,7 @@ export interface NativeReminderPrefs {
 }
 
 interface ScheduleItem {
+  kind?: "task" | "journal"
   id: string
   text: string
   date: string
@@ -223,18 +224,18 @@ async function doSync() {
     if (!at || at.getTime() <= now + 5_000) continue
     notifications.push({
       id: notificationId(`task:${item.id}`),
-      title: "Task reminder",
+      title: item.kind === "journal" ? "Journal reminder" : "Task reminder",
       body: item.dueTime ? `${item.text} (due ${formatTime(item.dueTime)})` : item.text,
       schedule: { at, allowWhileIdle: true },
       channelId: CHANNEL_ID,
       smallIcon: "ic_stat_notify",
-      extra: { url: `/?date=${item.date}`, date: item.date, checklistId: item.id },
+      extra: { url: `/?date=${item.date}${item.kind === "journal" ? `&journalCategory=${encodeURIComponent(item.category)}` : ""}`, date: item.date, checklistId: item.kind === "journal" ? undefined : item.id },
     })
   }
 
   if (prefs.dailyTime) {
     const openByDay = new Map<string, number>()
-    for (const item of items) openByDay.set(item.date, (openByDay.get(item.date) ?? 0) + 1)
+    for (const item of items) if (item.kind !== "journal") openByDay.set(item.date, (openByDay.get(item.date) ?? 0) + 1)
     for (let i = 0; i < DAILY_DAYS; i++) {
       const d = new Date()
       d.setDate(d.getDate() + i)

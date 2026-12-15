@@ -13,6 +13,10 @@ describe("planDueReminder", () => {
   it("keeps a custom reminder the user picked", () => {
     expect(planDueReminder({ source: "manual", sent: false }, at)).toEqual({ action: "keep" })
   })
+  it("lets an explicit @time edit replace or remove an old manual reminder", () => {
+    expect(planDueReminder({ source: "manual", sent: false }, at, true)).toEqual({ action: "upsert", at })
+    expect(planDueReminder({ source: "manual", sent: false }, null, true)).toEqual({ action: "delete" })
+  })
   it("replaces a custom reminder that already fired", () => {
     expect(planDueReminder({ source: "manual", sent: true }, at)).toEqual({ action: "upsert", at })
   })

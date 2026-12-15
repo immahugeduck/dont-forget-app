@@ -15,15 +15,16 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 
-import { ReminderTimeChoices } from './reminder-time-choices'
-import { JournalReminder } from './journal-reminder'
+import { NoteEditor } from "./note-editor"
+import type { NoteLineReminder } from "@/lib/note-reminders"
 
 interface DayCardProps {
   calendarEvents?: CalendarEvent[]
   onRemoveEvent?: (id: string) => Promise<void>
   noteKey: string
   noteTime?: string | null
-  onNoteTime?: (key: string, at: string | null) => void
+  noteReminders?: NoteLineReminder[]
+  canScheduleReminders?: boolean
   slot: { id: string; label: string; fullLabel: string }
   date?: Date
   content: string
@@ -52,7 +53,7 @@ const MONTHS = [
 
 export function DayCard({
   calendarEvents = [], onRemoveEvent,
-  noteKey, noteTime, onNoteTime,
+  noteKey, noteTime, noteReminders, canScheduleReminders = false,
   slot,
   date,
   content,
@@ -191,6 +192,7 @@ export function DayCard({
         {/* Content */}
         <div className="p-4">
           {!isGoals && onRemoveEvent && <CalendarEvents events={calendarEvents} onRemove={onRemoveEvent} />}
+          {isGoals ? <>
           <textarea
             ref={textareaRef}
             className="w-full bg-transparent border-none resize-none focus:outline-none focus:ring-0 text-foreground text-base leading-relaxed placeholder:text-muted-foreground/50"
@@ -203,11 +205,9 @@ export function DayCard({
             rows={3}
             spellCheck={false}
           />
-
-          {!isGoals && <>
-            <ReminderTimeChoices text={localContent} change={text => {setLocalContent(text); textareaRef.current?.focus()}} />
-            <JournalReminder key={noteKey} noteKey={noteKey} text={localContent} at={noteTime} onChange={onNoteTime} enabled={!!notificationsEnabled} />
-          </>}
+          </> : <NoteEditor key={noteKey} value={localContent} savedContent={content} onChange={setLocalContent} onSave={onUpdate}
+            reminders={noteReminders} legacyAt={noteTime} placeholder="Plan your day… @3pm for a reminder."
+            label={`${slot.fullLabel} notes`} signedIn={canScheduleReminders} notificationsEnabled={!!notificationsEnabled} />}
 
           {/* Checklist */}
           {!isGoals && (

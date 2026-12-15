@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
-import { checklists, taskReminders } from "@/lib/db/schema"
+import { checklists, taskReminders, notes } from "@/lib/db/schema"
 import { getUserId } from "@/lib/auth-helpers"
-import { and, eq, gte, lte } from "drizzle-orm"
+import { and, asc, eq, gte, isNotNull, lte, sql } from "drizzle-orm"
 
 export const dynamic = "force-dynamic"
 
@@ -70,15 +70,40 @@ export async function GET(request: Request) {
   const byId = new Map<string, (typeof rows)[number]>()
   for (const r of [...rows, ...extra]) byId.set(r.id, r)
 
+  // Filter and prioritize in SQL, before limiting rows. Delivered history must
+  // never crowd a pending alert out of the phone's local schedule.
+  const nextJournalAt = sql<Date | null>`least(
+    case when ${notes.reminderAt} > ${now.toISOString()}::timestamptz then ${notes.reminderAt} end,
+    (select min((r->>'at')::timestamptz)
+      from jsonb_array_elements(${notes.lineReminders}) as r
+      where r->>'sent' = 'false' and (r->>'at')::timestamptz > ${now.toISOString()}::timestamptz)
+  )`
+  const journal = await db.select().from(notes)
+    .where(and(eq(notes.userId, userId), isNotNull(nextJournalAt)))
+    .orderBy(asc(nextJournalAt), asc(notes.id)).limit(500)
+  const journalItems = journal.flatMap(note => {
+    const day = note.date.slice(0, 10)
+    const category = note.date.slice(11)
+    const lines = note.lineReminders.filter(r => !r.sent && new Date(r.at) > now).map(r => ({
+      id: `journal:${note.id}:${r.key}`, kind: "journal", text: r.text, date: day, category,
+      dueTime: null, reminderAt: r.at,
+    }))
+    if (note.reminderAt && note.reminderAt > now) lines.push({
+      id: `journal:${note.id}:legacy`, kind: "journal", text: "Revisit your journal note", date: day, category,
+      dueTime: null, reminderAt: note.reminderAt.toISOString(),
+    })
+    return lines
+  }).sort((a, b) => Date.parse(a.reminderAt) - Date.parse(b.reminderAt) || a.id.localeCompare(b.id)).slice(0, 500)
+
   return NextResponse.json({
     serverTime,
-    items: [...byId.values()].map((r) => ({
+    items: [...[...byId.values()].map((r) => ({
       id: r.id,
       text: r.text,
       date: r.date,
       category: r.category,
       dueTime: r.dueTime ? String(r.dueTime).slice(0, 5) : null,
       reminderAt: r.reminderAt ? new Date(r.reminderAt).toISOString() : null,
-    })),
+    })), ...journalItems],
   })
 }

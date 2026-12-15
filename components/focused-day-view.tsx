@@ -2,14 +2,20 @@
 
 import { X, ChevronLeft, ChevronRight, Sparkles, ListTodo, Sun } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { useRef, useEffect, useState } from "react"
+import { useEffect, useState } from "react"
 import { DayChecklist, ChecklistItem, TaskReminder } from "./day-checklist"
 import { WeatherIcons, WeatherData } from "./weather-display"
 import { UserTag } from "@/hooks/use-tags"
+import { NoteEditor } from "./note-editor"
+import type { NoteLineReminder } from "@/lib/note-reminders"
 import { CalendarEvents } from "@/components/calendar-events"
 import type { CalendarEvent } from "@/lib/calendar"
 
 interface FocusedDayViewProps {
+  noteKey: string
+  noteReminders?: NoteLineReminder[]
+  noteTime?: string | null
+  canScheduleReminders?: boolean
   calendarEvents?: CalendarEvent[]
   onRemoveEvent?: (id: string) => Promise<void>
   date: Date
@@ -43,6 +49,7 @@ const DAYS_OF_WEEK = [
 ]
 
 export function FocusedDayView({
+  noteKey, noteReminders, noteTime, canScheduleReminders = false,
   calendarEvents = [], onRemoveEvent,
   date,
   content,
@@ -64,7 +71,6 @@ export function FocusedDayView({
   checklistTags,
   onTagsExtracted,
 }: FocusedDayViewProps) {
-  const textareaRef = useRef<HTMLTextAreaElement>(null)
   const [isAddingTask, setIsAddingTask] = useState(false)
   const [localContent, setLocalContent] = useState(content)
 
@@ -73,32 +79,14 @@ export function FocusedDayView({
     setLocalContent(content)
   }, [content])
 
-  // Auto-resize textarea
-  useEffect(() => {
-    const el = textareaRef.current
-    if (el) {
-      el.style.height = "auto"
-      el.style.height = `${Math.max(el.scrollHeight, 200)}px`
-    }
-  }, [localContent])
-
-  // Save on blur (when user clicks out of the textarea)
-  const handleBlur = () => {
-    if (localContent !== content) {
-      onUpdate(localContent)
-    }
-  }
-
-  // Focus textarea on mount
-  useEffect(() => {
-    textareaRef.current?.focus()
-  }, [date])
-
   // Handle keyboard navigation
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return
       if (e.key === "Escape") {
         onClose()
+      } else if ((e.target as HTMLElement)?.matches("input, textarea, [contenteditable=true]")) {
+        return
       } else if (e.key === "ArrowLeft" && canGoPrev && !isAddingTask) {
         onPrevDay()
       } else if (e.key === "ArrowRight" && canGoNext && !isAddingTask) {
@@ -123,7 +111,7 @@ export function FocusedDayView({
   const totalCount = checklist.length
 
   return (
-    <div className="fixed inset-0 z-50 bg-background/95 backdrop-blur-sm">
+    <div role="dialog" aria-label="Focused day" aria-modal="true" className="fixed inset-0 z-50 bg-background/95 backdrop-blur-sm">
       <div className="h-full flex flex-col max-w-lg mx-auto">
         {/* Header */}
         <header className="flex items-center justify-between px-4 py-4 border-b border-border bg-background/80 backdrop-blur-xl">
@@ -209,16 +197,10 @@ export function FocusedDayView({
               <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2 block">
                 Notes & Plans
               </label>
-              <textarea
-                ref={textareaRef}
-                className="w-full bg-transparent border-none resize-none focus:outline-none focus:ring-0 text-foreground text-base leading-relaxed placeholder:text-muted-foreground/50"
-                placeholder="What's on the agenda today? Use #tags to organize..."
-                value={localContent}
-                onChange={(e) => setLocalContent(e.target.value)}
-                onBlur={handleBlur}
-                rows={6}
-                spellCheck={false}
-              />
+              <NoteEditor key={noteKey} value={localContent} savedContent={content} onChange={setLocalContent} onSave={onUpdate}
+                reminders={noteReminders} legacyAt={noteTime} minRows={6} autoFocus
+                placeholder="What's on your agenda? @3pm for a reminder."
+                label="Notes and plans" signedIn={canScheduleReminders} notificationsEnabled={!!notificationsEnabled} />
             </div>
 
             {/* Divider */}

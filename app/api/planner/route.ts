@@ -70,7 +70,7 @@ export async function GET(request: NextRequest) {
       : []
 
   return NextResponse.json({
-    notes: notesRows.map((r) => ({ date: r.date, content: r.content, reminderAt: r.reminderAt })),
+    notes: notesRows.map((r) => ({ date: r.date, content: r.content, reminderAt: r.reminderAt, lineReminders: r.lineReminders })),
     events: eventsRows.map((r) => ({
       id: r.id,
       user_id: r.userId,

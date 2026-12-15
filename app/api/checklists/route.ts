@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
-import { checklists } from "@/lib/db/schema"
+import { checklists, taskReminders } from "@/lib/db/schema"
 import { getUserId } from "@/lib/auth-helpers"
 import { and, eq, inArray } from "drizzle-orm"
 import { resolveTimeZone, syncDueReminder, toReminderJson } from "@/lib/due-reminders"
@@ -79,11 +79,13 @@ export async function POST(request: Request) {
   if (changed.length > 0) {
     const tz = await resolveTimeZone(userId, body.tz)
     for (const item of changed) {
-      await syncDueReminder({ userId, checklistId: item.id, day: date, dueTime: item.due_time ?? null, tz })
+      await syncDueReminder({ userId, checklistId: item.id, day: date, dueTime: item.due_time ?? null, tz, replaceManual: true })
     }
   }
 
-  return NextResponse.json({ success: true })
+  const reminderRows = items.length ? await db.select().from(taskReminders)
+    .where(and(eq(taskReminders.userId, userId), inArray(taskReminders.checklistId, items.map(item => item.id)))) : []
+  return NextResponse.json({ success: true, reminders: reminderRows.map(toReminderJson) })
 }
 
 // PATCH /api/checklists  { id, due_time } -> update a single item's due time
