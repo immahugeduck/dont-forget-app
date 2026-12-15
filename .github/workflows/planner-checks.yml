@@ -1,7 +1,7 @@
 name: Planner checks
 on:
   push:
-    branches: [fix/inline-reminders]
+    branches: [Remember-App]
   pull_request:
     branches: [Remember-App]
 permissions:

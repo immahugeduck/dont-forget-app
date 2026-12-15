@@ -69,6 +69,16 @@ function TaskRow({ item, reminder, date, tags, save, toggle, remove, removeRemin
   const legacyTime = hasReminder && !item.due_time
     ? new Date(reminder.reminder_datetime).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) : null
 
+  function beginEditing() {
+    skipBlur.current = false
+    const time = item.due_time || legacyTime
+    const value = item.text + (time ? " @" + time.slice(0, 5) : "")
+    original.current = value
+    setDraft(value)
+    setError("")
+    setEditing(true)
+  }
+
   useEffect(() => {
     const element = input.current
     if (!element) return
@@ -100,15 +110,8 @@ function TaskRow({ item, reminder, date, tags, save, toggle, remove, removeRemin
       {item.completed && <Check className="size-3 text-primary-foreground" />}
     </button>
     <div className="flex-1 min-w-0">
-      <textarea ref={input} aria-label={`Edit task: ${item.text}`} rows={1} value={editing ? draft : item.text}
+      {editing ? <textarea ref={input} aria-label={`Edit task: ${item.text}`} rows={1} value={draft} autoFocus
         className={cn("block w-full resize-none overflow-hidden bg-transparent text-base leading-relaxed outline-none", item.completed && "line-through text-muted-foreground")}
-        onFocus={() => {
-          skipBlur.current = false
-          const time = item.due_time || legacyTime
-          const value = item.text + (time ? " @" + time.slice(0, 5) : "")
-          original.current = value
-          setDraft(value); setError(""); setEditing(true)
-        }}
         onChange={event => setDraft(event.target.value)}
         onBlur={commit}
         onKeyDown={event => {
@@ -116,7 +119,10 @@ function TaskRow({ item, reminder, date, tags, save, toggle, remove, removeRemin
           if (event.key === "Enter") { event.preventDefault(); if (commit()) { skipBlur.current = true; input.current?.blur() } }
           if (event.key === "Escape") { event.preventDefault(); skipBlur.current = true; setEditing(false); setError(""); input.current?.blur() }
         }}
-      />
+      /> : <button type="button" aria-label={`Edit task: ${item.text}`} onClick={beginEditing}
+        className={cn("block w-full text-left break-words text-base leading-relaxed focus-visible:outline-primary", item.completed && "line-through text-muted-foreground")}>
+        {item.text}
+      </button>}
       {!editing && status && <span role="img" aria-label={status} title={status} className="flex items-center gap-1 text-xs text-muted-foreground">
         {hasReminder ? <BellRing className="size-3 text-primary" aria-hidden="true" /> : <Bell className="size-3" aria-hidden="true" />}
         {item.due_time ? formatTime(item.due_time) : at?.toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
